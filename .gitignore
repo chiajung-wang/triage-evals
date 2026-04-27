@@ -11,11 +11,6 @@ venv/
 dist/
 build/
 
-# eval outputs
-results/
-
-# data (may contain sensitive inputs)
-data/
 
 # ide
 .vscode/
