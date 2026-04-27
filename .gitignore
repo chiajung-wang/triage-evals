@@ -19,3 +19,7 @@ build/
 # os
 .DS_Store
 Thumbs.db
+
+# Claude
+CLAUDE.md
+.claude
