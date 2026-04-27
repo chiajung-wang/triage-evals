@@ -37,12 +37,12 @@ Below are example labeled cases. Generate {n} NEW cases that:
 - Are DIFFERENT from the examples below; do not paraphrase them
 
 For each case, output a JSON object on its own line with these fields:
-  id (string, prefix with "gen_")
+  id (string, format "gen_NNN" zero-padded to 3 digits — start numbering from {start_id}, incrementing by 1)
   message (string)
   gold_category (one of the five)
   gold_urgency (1–5 integer)
   gold_summary_keywords (3–5 keywords the summary should contain or paraphrase)
-  tags (list; use ["common"] unless you deliberately wrote an edge case)
+  tags (list; 90% of cases should be ["common"], 10% should be ["edge_case"] — so roughly 1 in 10 is an edge case)
 
 Output ONLY JSONL. No code fences. No commentary.
 
@@ -53,41 +53,66 @@ Existing examples:
 
 def main(n: int = 50) -> None:
     seed_cases = [json.loads(line) for line in SEED.read_text().splitlines() if line.strip()]
-    examples = "\n".join(json.dumps(c, ensure_ascii=False) for c in seed_cases[:10])
+    print(f"seed: {len(seed_cases)} cases loaded from {SEED.relative_to(ROOT)}")
+    examples = "\n".join(json.dumps(c, ensure_ascii=False) for c in seed_cases)
 
     client = anthropic.Anthropic()
     model = os.environ.get("TRIAGE_MODEL", "claude-sonnet-4-6")
+    print(f"model: {model}  |  requesting {n} new cases...")
 
-    msg = client.messages.create(
+    existing_ids: set[str] = set()
+    if OUT.exists():
+        for line in OUT.read_text().splitlines():
+            if line.strip():
+                try:
+                    existing_ids.add(json.loads(line)["id"])
+                except (json.JSONDecodeError, KeyError):
+                    pass
+    start_id = len(existing_ids) + 1
+    if existing_ids:
+        print(f"dedup: {len(existing_ids)} existing ids loaded  |  next id: gen_{start_id:03d}")
+
+    new_cases = []
+    skipped = 0
+
+    with client.messages.stream(
         model=model,
         max_tokens=8000,
         messages=[{
             "role": "user",
-            "content": GENERATION_PROMPT.format(n=n, examples=examples),
+            "content": GENERATION_PROMPT.format(n=n, examples=examples, start_id=start_id),
         }],
-    )
+    ) as stream:
+        chars = 0
+        for text_delta in stream.text_stream:
+            chars += len(text_delta)
+            print(f"\r  receiving... {chars} chars", end="", flush=True)
+        text = stream.get_final_text()
 
-    text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
-
-    new_cases = []
+    print()  # newline after progress
     for i, line in enumerate(text.splitlines(), 1):
         line = line.strip()
         if not line:
             continue
         try:
             c = json.loads(line)
-            # minimum-viable validation
             assert c.get("gold_category") in {"billing", "technical", "account", "feedback", "other"}
             assert isinstance(c.get("gold_urgency"), int) and 1 <= c["gold_urgency"] <= 5
+            if c["id"] in existing_ids:
+                skipped += 1
+                print(f"  [dup]  {c['id']}", file=sys.stderr, flush=True)
+                continue
             new_cases.append(c)
+            print(f"  [{len(new_cases):3d}/{n}] {c['gold_category']} urgency={c['gold_urgency']}  {c['id']}", flush=True)
         except (json.JSONDecodeError, AssertionError) as e:
-            print(f"  skipped line {i}: {e}", file=sys.stderr)
+            skipped += 1
+            print(f"  [skip] line {i}: {e}", file=sys.stderr, flush=True)
 
     with OUT.open("a") as f:
         for c in new_cases:
             f.write(json.dumps(c, ensure_ascii=False) + "\n")
 
-    print(f"appended {len(new_cases)} cases to {OUT.relative_to(ROOT)}")
+    print(f"\nappended {len(new_cases)} cases to {OUT.relative_to(ROOT)}  (skipped {skipped})")
     print("REVIEW THESE BEFORE TRUSTING THEM AS GOLD LABELS.")
 
 
