@@ -52,7 +52,7 @@ Existing examples:
 
 
 def main(n: int = 50) -> None:
-    seed_cases = [json.loads(line) for line in SEED.read_text().splitlines() if line.strip()]
+    seed_cases = [json.loads(line) for line in SEED.read_text(encoding="utf-8").splitlines() if line.strip()]
     print(f"seed: {len(seed_cases)} cases loaded from {SEED.relative_to(ROOT)}")
     examples = "\n".join(json.dumps(c, ensure_ascii=False) for c in seed_cases)
 
@@ -62,7 +62,7 @@ def main(n: int = 50) -> None:
 
     existing_ids: set[str] = set()
     if OUT.exists():
-        for line in OUT.read_text().splitlines():
+        for line in OUT.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 try:
                     existing_ids.add(json.loads(line)["id"])
