@@ -1,0 +1,10 @@
+[
+  {
+    "id": "final_004",
+    "verdict": "a",
+    "auto_flags": [
+      "wrong category but coherent summary"
+    ],
+    "note": "the predicted is right"
+  }
+]

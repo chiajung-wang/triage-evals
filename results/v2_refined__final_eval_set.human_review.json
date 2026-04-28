@@ -1,0 +1,38 @@
+[
+  {
+    "id": "final_011",
+    "verdict": "d",
+    "auto_flags": ["wrong category but coherent summary"],
+    "note": ""
+  },
+  {
+    "id": "final_013",
+    "verdict": "d",
+    "auto_flags": ["urgency off by 2.0"],
+    "note": ""
+  },
+  {
+    "id": "final_015",
+    "verdict": "d",
+    "auto_flags": ["wrong category but coherent summary"],
+    "note": ""
+  },
+  {
+    "id": "final_021",
+    "verdict": "d",
+    "auto_flags": ["wrong category but coherent summary"],
+    "note": ""
+  },
+  {
+    "id": "final_024",
+    "verdict": "a",
+    "auto_flags": ["wrong category but coherent summary"],
+    "note": ""
+  },
+  {
+    "id": "final_027",
+    "verdict": "d",
+    "auto_flags": ["wrong category but coherent summary"],
+    "note": ""
+  }
+]
