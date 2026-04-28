@@ -13,7 +13,10 @@ from typing import Any
 
 def grade_category(prediction: dict[str, Any], gold: dict[str, Any]) -> dict[str, Any]:
     """Exact match on category. Returns 1.0 if right, 0.0 if wrong."""
-    predicted = prediction.get("category", "").strip().lower()
+    raw_cat = prediction.get("category", "")
+    if isinstance(raw_cat, list):
+        raw_cat = raw_cat[0] if raw_cat else ""
+    predicted = str(raw_cat).strip().lower()
     expected = gold["gold_category"].strip().lower()
     return {
         "metric": "category_exact_match",

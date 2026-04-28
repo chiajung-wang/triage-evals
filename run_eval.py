@@ -38,7 +38,7 @@ COST_PER_M_OUTPUT = 15.0  # $/M output tokens
 
 
 def load_jsonl(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def parse_model_output(raw: str) -> dict:
@@ -164,7 +164,7 @@ def main() -> None:
                         help="Only run the first N cases (for smoke tests)")
     args = parser.parse_args()
 
-    prompt_template = args.prompt.read_text()
+    prompt_template = args.prompt.read_text(encoding="utf-8")
     cases = load_jsonl(args.eval_set)
     if args.limit:
         cases = cases[: args.limit]
@@ -172,32 +172,59 @@ def main() -> None:
     client = anthropic.Anthropic()
     model = os.environ.get("TRIAGE_MODEL", "claude-sonnet-4-6")
 
+    out_dir = ROOT / "results"
+    out_dir.mkdir(exist_ok=True)
+    out_path = out_dir / f"{args.prompt.stem}__{args.eval_set.stem}.json"
+    partial_path = out_path.with_suffix(".partial.jsonl")
+
+    # Resume from partial run if exists
+    seen_ids: set[str] = set()
+    per_case: list[dict] = []
+    if partial_path.exists():
+        for line in partial_path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                rec = json.loads(line)
+                per_case.append(rec)
+                seen_ids.add(rec["id"])
+        if seen_ids:
+            print(f"Resuming — {len(seen_ids)} cases already done")
+
     print(f"Running {len(cases)} cases with prompt={args.prompt.name} model={model}")
 
-    per_case = []
-    for i, case in enumerate(cases, 1):
-        print(f"  [{i}/{len(cases)}] {case['id']}", end=" ", flush=True)
-        prediction, telemetry = run_classifier(client, model, prompt_template, case["message"])
+    partial_fh = partial_path.open("a", encoding="utf-8")
+    try:
+        for i, case in enumerate(cases, 1):
+            if case["id"] in seen_ids:
+                print(f"  [{i}/{len(cases)}] {case['id']} skipped (already done)")
+                continue
+            print(f"  [{i}/{len(cases)}] {case['id']}", end=" ", flush=True)
+            prediction, telemetry = run_classifier(client, model, prompt_template, case["message"])
 
-        code_grades = grade_all_code_metrics(prediction, case)
-        llm_grades = None
-        if not args.skip_llm:
-            llm_grades = grade_summary(prediction, case, case["message"])
+            code_grades = grade_all_code_metrics(prediction, case)
+            llm_grades = None
+            if not args.skip_llm:
+                llm_grades = grade_summary(prediction, case, case["message"])
 
-        per_case.append({
-            "id": case["id"],
-            "tags": case.get("tags", []),
-            "message": case["message"],
-            "gold_category": case["gold_category"],
-            "gold_urgency": case["gold_urgency"],
-            "prediction": prediction,
-            "code_grades": code_grades,
-            "llm_grades": llm_grades,
-            "telemetry": telemetry,
-        })
-        cat_ok = "✓" if code_grades["category"]["score"] == 1.0 else "✗"
-        urg_err = code_grades["urgency"]["score"]
-        print(f"cat={cat_ok} urg_err={urg_err}")
+            record = {
+                "id": case["id"],
+                "tags": case.get("tags", []),
+                "message": case["message"],
+                "gold_category": case["gold_category"],
+                "gold_urgency": case["gold_urgency"],
+                "prediction": prediction,
+                "code_grades": code_grades,
+                "llm_grades": llm_grades,
+                "telemetry": telemetry,
+            }
+            per_case.append(record)
+            partial_fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+            partial_fh.flush()
+
+            cat_ok = "✓" if code_grades["category"]["score"] == 1.0 else "✗"
+            urg_err = code_grades["urgency"]["score"]
+            print(f"cat={cat_ok} urg_err={urg_err}")
+    finally:
+        partial_fh.close()
 
     scorecard = aggregate(per_case)
     verdict = color_verdict(scorecard)
@@ -208,9 +235,6 @@ def main() -> None:
     for k, v in scorecard.items():
         print(f"  {k:40s} {v}")
 
-    out_dir = ROOT / "results"
-    out_dir.mkdir(exist_ok=True)
-    out_path = out_dir / f"{args.prompt.stem}__{args.eval_set.stem}.json"
     out_path.write_text(json.dumps({
         "prompt": str(args.prompt),
         "eval_set": str(args.eval_set),
@@ -218,8 +242,10 @@ def main() -> None:
         "verdict": verdict,
         "scorecard": scorecard,
         "per_case": per_case,
-    }, indent=2, ensure_ascii=False))
+    }, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"\nSaved to {out_path.relative_to(ROOT)}")
+    if partial_path.exists():
+        partial_path.unlink()
 
 
 if __name__ == "__main__":

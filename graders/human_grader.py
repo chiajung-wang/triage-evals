@@ -53,7 +53,7 @@ def find_suspicious_cases(results: list[dict]) -> list[dict]:
 
 
 def main(results_path: Path) -> None:
-    payload = json.loads(results_path.read_text())
+    payload = json.loads(results_path.read_text(encoding="utf-8"))
     results = payload["per_case"]
     suspicious = find_suspicious_cases(results)
 
